@@ -324,6 +324,28 @@ jobs:
               raise SystemExit('No saved seed. Supply the ORIGINAL seed for an existing installation, or select init_data for a FIRST installation')
           PY
 
+      - name: patch UFS root driver for dual-boot unixnu partition
+        working-directory: device
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          # ShengUfs reads the SHNGROOT root manifest from the GPT partition named "userdata".
+          # In dual-boot layout macOS lives in the separate "unixnu" partition; Android keeps "userdata".
+          layout = Path('drivers/ShengUfs/RootLayout.h')
+          s = layout.read_text()
+          old = 'static const char wanted[] = "userdata";'
+          new = 'static const char wanted[] = "unixnu";'
+          assert s.count(old) == 1, 'unexpected RootLayout.h content'
+          layout.write_text(s.replace(old, new))
+          bench = Path('package/SourceStorage.cpp')
+          s = bench.read_text()
+          old = 'native_ufs_part_find("userdata",'
+          new = 'native_ufs_part_find("unixnu",'
+          assert s.count(old) == 1, 'unexpected SourceStorage.cpp content'
+          bench.write_text(s.replace(old, new))
+          print('patched ShengUfs root partition name: userdata -> unixnu')
+          PY
+
       - name: package
         working-directory: device
         env:
